@@ -15,7 +15,6 @@ jobs:
       - name: Detect project and Gradle
         id: detect
         run: |
-          # Giải nén trực tiếp trên runner nếu repo chỉ chứa file .zip
           if [ ! -f "settings.gradle.kts" ] && [ ! -f "camguide/settings.gradle.kts" ]; then
             for z in *.zip; do if [ -f "$z" ]; then unzip -qo "$z"; fi; done
           fi
@@ -26,10 +25,16 @@ jobs:
             exit 1
           fi
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          GRADLE_VER=$(grep -oE 'gradle-[0-9]+(\.[0-9]+)+' "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties" 2>/dev/null | head -n 1 | sed 's/^gradle-//' || true)
+
+          # CameraX 1.6.2 yêu cầu AGP >= 8.9.1, compileSdk >= 36 và Gradle >= 8.11.1
+          sed -i 's/8\.7\.3/8.9.1/g' "$PROJECT_DIR/build.gradle.kts" "$PROJECT_DIR/settings.gradle.kts"
+          sed -i -E 's/(compileSdk[[:space:]]*=?[[:space:]]*)35/\136/g' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q "8\.9\.1" "$PROJECT_DIR/build.gradle.kts" "$PROJECT_DIR/settings.gradle.kts"
+          grep -qE "compileSdk[[:space:]]*=?[[:space:]]*36" "$PROJECT_DIR/app/build.gradle.kts"
+
+          # shortcut: ép Gradle 8.11.1 qua setup-gradle; cần nâng gradle-wrapper.properties nếu sau này thêm gradlew
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "gradle_version=${GRADLE_VER:-current}" >> "$GITHUB_OUTPUT"
-          echo "Detected: dir=$PROJECT_DIR | gradle=${GRADLE_VER:-current}"
+          echo "gradle_version=8.11.1" >> "$GITHUB_OUTPUT"
           
       - uses: actions/setup-java@v5
         with:
