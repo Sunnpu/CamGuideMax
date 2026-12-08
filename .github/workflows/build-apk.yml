@@ -1,4 +1,4 @@
-name: Build CamGuide APK
+name: Build CamGuide Debug APK
 
 on:
   push:
@@ -6,58 +6,45 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Detect project and Gradle
-        id: detect
+      - name: Unzip CamGuide v2 source
+        run: unzip -o CamGuide-Android-v2.zip
+
+      - name: Patch AGP, compileSdk, Manifest and ZSL constant
         run: |
-          if [ ! -f "settings.gradle.kts" ] && [ ! -f "camguide/settings.gradle.kts" ]; then
-            for z in *.zip; do if [ -f "$z" ]; then unzip -qo "$z"; fi; done
-          fi
-          SETTINGS_FILE=$(find . -maxdepth 4 -not -path '*/.*' \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit)
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "Không tìm thấy settings.gradle(.kts):"
-            ls -la
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          sed -i 's/8.7.3/8.9.1/' camguide/build.gradle.kts
+          sed -i 's/compileSdk = 35/compileSdk = 36/' camguide/app/build.gradle.kts
+          echo "android.suppressUnsupportedCompileSdk=36" >> camguide/gradle.properties
+          sed -i 's/Theme.Material.NoTitleBar/Theme.Material.NoActionBar/' camguide/app/src/main/AndroidManifest.xml
+          sed -i 's/CAPTURE_MODE_ZERO_SHOT_LAG/CAPTURE_MODE_ZERO_SHUTTER_LAG/' camguide/app/src/main/java/com/camguide/app/hardware/LensCapabilityManager.kt
 
-          # CameraX 1.6.2 yêu cầu AGP >= 8.9.1, compileSdk >= 36 và Gradle >= 8.11.1
-          sed -i 's/8\.7\.3/8.9.1/g' "$PROJECT_DIR/build.gradle.kts" "$PROJECT_DIR/settings.gradle.kts"
-          sed -i -E 's/(compileSdk[[:space:]]*=?[[:space:]]*)35/\136/g' "$PROJECT_DIR/app/build.gradle.kts"
-          grep -q "8\.9\.1" "$PROJECT_DIR/build.gradle.kts" "$PROJECT_DIR/settings.gradle.kts"
-          grep -qE "compileSdk[[:space:]]*=?[[:space:]]*36" "$PROJECT_DIR/app/build.gradle.kts"
-
-          # shortcut: ép Gradle 8.11.1 qua setup-gradle; cần nâng gradle-wrapper.properties nếu sau này thêm gradlew
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "gradle_version=8.11.1" >> "$GITHUB_OUTPUT"
-          
-      - uses: actions/setup-java@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
+          distribution: 'temurin'
 
-      - uses: gradle/actions/setup-gradle@v6
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: ${{ steps.detect.outputs.gradle_version }}
-          cache-provider: basic
+          gradle-version: '8.11.1'
 
-      - name: Build Debug APK
-        working-directory: ${{ steps.detect.outputs.dir }}
-        run: |
-          if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon
-          else
-            gradle assembleDebug --no-daemon
-          fi
+      - name: Run Unit Tests
+        working-directory: camguide
+        run: gradle testDebugUnitTest
 
-      - uses: actions/upload-artifact@v7
+      - name: Assemble Debug APK
+        working-directory: camguide
+        run: gradle assembleDebug
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
         with:
           name: CamGuide-debug-apk
-          path: ${{ steps.detect.outputs.dir }}/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          path: camguide/app/build/outputs/apk/debug/app-debug.apk
