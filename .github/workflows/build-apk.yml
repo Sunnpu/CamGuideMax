@@ -15,6 +15,10 @@ jobs:
       - name: Detect project and Gradle
         id: detect
         run: |
+          # Giải nén trực tiếp trên runner nếu repo chỉ chứa file .zip
+          if [ ! -f "settings.gradle.kts" ] && [ ! -f "camguide/settings.gradle.kts" ]; then
+            for z in *.zip; do if [ -f "$z" ]; then unzip -qo "$z"; fi; done
+          fi
           SETTINGS_FILE=$(find . -maxdepth 4 -not -path '*/.*' \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit)
           if [ -z "$SETTINGS_FILE" ]; then
             echo "Không tìm thấy settings.gradle(.kts):"
@@ -25,7 +29,8 @@ jobs:
           GRADLE_VER=$(grep -oE 'gradle-[0-9]+(\.[0-9]+)+' "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties" 2>/dev/null | head -n 1 | sed 's/^gradle-//' || true)
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "gradle_version=${GRADLE_VER:-current}" >> "$GITHUB_OUTPUT"
-
+          echo "Detected: dir=$PROJECT_DIR | gradle=${GRADLE_VER:-current}"
+          
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
